@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Car cost log</title>
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Car costs">
+<meta name="claude:search" content="A car expense tracker for petrol, maintenance, road tax, insurance and car wash. You log each pump and see fuel efficiency by month or all time, compare Shell and Caltex, and view charts of spending and distance.">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout: one narrow phone-first column; tabs, period picker, then stacked panels */
+:root{
+  --page:#eef1f3; --card:#ffffff; --ink:#15202b; --muted:#5b6875; --line:#dde3e8; --accent:#14606e; --on-accent:#ffffff; --bad:#c33233;
+  --shell:#f2a600; --caltex:#257de0;
+  --c1:#257de0; --c2:#f47230; --c3:#00b894; --c4:#f2a600; --c5:#ee7fac;
+  --display:"Barlow Semi Condensed","Arial Narrow",sans-serif; --body:"Barlow",system-ui,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --page:#0e1318; --card:#191f25; --ink:#edf1f4; --muted:#9aa7b3; --line:#2c353e; --accent:#62c2d1; --on-accent:#08181c; --bad:#f07677;
+  --shell:#d28e05; --caltex:#338ced;
+  --c1:#338ced; --c2:#e76624; --c3:#00a888; --c4:#d28e05; --c5:#e24d8b; color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --page:#0e1318; --card:#191f25; --ink:#edf1f4; --muted:#9aa7b3; --line:#2c353e; --accent:#62c2d1; --on-accent:#08181c; --bad:#f07677;
+  --shell:#d28e05; --caltex:#338ced;
+  --c1:#338ced; --c2:#e76624; --c3:#00a888; --c4:#d28e05; --c5:#e24d8b; color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.45 var(--body)}
+main{max-width:640px;margin:0 auto;padding:16px 16px 48px;display:flex;flex-direction:column;gap:14px}
+h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance}
+h1{font-size:28px} h2{font-size:19px}
+p{margin:0}
+.muted{color:var(--muted);font-size:14px}
+nav{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;background:transparent;border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-weight:500}
+nav button,.seg button{border:0}
+button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+button.small{padding:3px 10px;font-size:14px}
+button.danger{color:var(--bad)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--muted);min-width:0}
+input,select{width:100%;min-width:0;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px;font-size:16px}
+.full{grid-column:1/-1}
+.seg{display:inline-flex;gap:2px;border:1px solid var(--line);border-radius:9px;padding:2px}
+.seg button{padding:4px 9px;font-size:13px}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-width:0}
+.stat b{display:block;font:700 28px/1.1 var(--display);overflow-wrap:anywhere}
+.stat span{font-size:13px;color:var(--muted)}
+.legend{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.key{display:inline-block;width:10px;height:10px;margin-right:5px;border-radius:2px}
+.key.dot{border-radius:50%}
+.key.dia{transform:rotate(45deg) scale(.85)}
+svg{display:block;width:100%;overflow:visible}
+svg text{fill:var(--muted);font:12px var(--body)}
+svg text.val{fill:var(--ink);font-weight:600}
+.grid{stroke:var(--line);stroke-width:1}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+th{font-weight:600;color:var(--muted)}
+.item{display:flex;gap:10px;justify-content:space-between;align-items:flex-start;border-bottom:1px solid var(--line);padding:8px 0}
+.item > div:first-child{min-width:0;overflow-wrap:anywhere}
+.item .acts{display:flex;gap:6px;flex-shrink:0;align-items:center}
+.note{border-left:3px solid var(--accent);padding:6px 10px;font-size:14px;background:var(--card)}
+.err{color:var(--bad);font-size:14px}
+.alert{border-left:5px solid var(--bad);padding-left:10px;color:var(--bad);font-weight:600}
+.panel a{color:var(--accent);font-weight:600}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--card);padding:6px 9px;border-radius:7px;font-size:13px;white-space:pre-line;z-index:5;display:none}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <div class="row"><h1 style="display:flex;align-items:center;gap:10px"><img src="icon.png" alt="" width="40" height="40" style="border-radius:9px">Car cost log</h1><button class="small" id="sampleBtn" type="button">See sample data</button></div>
+  <p class="note" id="banner" hidden></p>
+  <div class="panel" id="driveBar" hidden>
+    <div class="row">
+      <span id="driveStatus" role="status" class="muted" style="flex:1;min-width:180px"></span>
+      <button type="button" class="small" id="driveBtn">Connect Google Drive</button>
+    </div>
+  </div>
+  <nav aria-label="Pages">
+    <button type="button" data-tab="overview">Costs</button>
+    <button type="button" data-tab="fuel">Fuel efficiency</button>
+    <button type="button" data-tab="add">Add record</button>
+  </nav>
+  <label id="periodWrap">Period<select id="period"></select></label>
+
+  <div class="panel" id="taxCard" hidden>
+    <div class="row">
+      <h2>Road tax expiry</h2>
+      <button type="button" class="small" id="editTax" aria-expanded="false">Edit</button>
+    </div>
+    <p id="taxDate" style="font:700 28px/1.1 var(--display)"></p>
+    <p id="taxCount" role="status" hidden></p>
+    <div id="taxLinks" hidden>
+      <p class="muted">Add a reminder to Google Calendar:</p>
+      <p><a id="calEarly" target="_blank" rel="noopener">Remind me 2 weeks before</a></p>
+      <p><a id="calDay" target="_blank" rel="noopener">Remind me on the day</a></p>
+    </div>
+    <div id="taxEdit" hidden style="display:flex;flex-direction:column;gap:10px">
+      <div class="row" style="flex-wrap:nowrap;align-items:flex-end">
+        <label style="flex:1">Renewed on<input type="date" id="renewed"></label>
+        <button type="button" id="saveExpiry">Save</button>
+      </div>
+      <p class="muted">The expiry date is set one year after this.</p>
+      <p class="err" id="taxErr" role="alert" hidden></p>
+    </div>
+  </div>
+
+  <section id="overview" hidden></section>
+  <section id="fuel" hidden></section>
+
+  <section id="add" hidden>
+    <div class="panel">
+      <div class="seg" role="group" aria-label="Record type" style="align-self:flex-start">
+        <button type="button" data-kind="fill">Petrol pump</button>
+        <button type="button" data-kind="expense">Other cost</button>
+      </div>
+      <h2 id="formTitle"></h2>
+      <form id="form" novalidate>
+        <label>Date<input type="date" id="date"></label>
+        <label>Amount (RM)<input type="number" id="amount" inputmode="decimal" step="0.01" min="0"></label>
+        <label class="f">Station<select id="station"><option>Shell</option><option>Caltex</option></select></label>
+        <label class="f">Km since last pump<input type="number" id="distance" inputmode="decimal" step="0.1" min="0"></label>
+        <label class="e">Category<select id="category"><option>Maintenance</option><option>Road tax</option><option>Insurance</option><option>Car wash</option></select></label>
+        <label class="e full">Note (optional)<input type="text" id="memo" maxlength="120" placeholder="e.g. engine oil change"></label>
+        <p class="full muted f">Enter the distance you drove since your previous pump, and what you paid today. For your very first pump, leave the distance empty.</p>
+        <p class="full err" id="err" role="alert" hidden></p>
+        <div class="full row" style="justify-content:flex-start">
+          <button class="primary" type="submit" id="save">Save</button>
+          <button type="button" id="cancel" hidden>Cancel edit</button>
+          <span class="muted" id="saved" role="status"></span>
+        </div>
+      </form>
+    </div>
+    <div class="panel" style="margin-top:14px">
+      <div class="row">
+        <h2>Fuel price</h2>
+        <button type="button" class="small" id="editPrice" aria-expanded="false">Edit</button>
+      </div>
+      <p id="priceText" style="font:700 28px/1.1 var(--display)"></p>
+      <p class="muted">Same for Shell and Caltex. Used to work out litres for km per litre.</p>
+      <div id="priceEdit" hidden>
+        <div class="row" style="flex-wrap:nowrap;align-items:flex-end">
+          <label style="flex:1">RM per litre<input type="number" id="fuelPrice" inputmode="decimal" step="0.01" min="0"></label>
+          <button type="button" id="savePrice">Save</button>
+        </div>
+        <p class="err" id="priceErr" role="alert" hidden></p>
+      </div>
+    </div>
+    <div class="panel" style="margin-top:14px"><h2>Records in this period</h2><div id="list"></div></div>
+  </section>
+</main>
+<div id="tip"></div>
+
+<script>
+/* For the GitHub Pages version: paste your Google OAuth client ID between the quotes. */
+const GOOGLE_CLIENT_ID="490207942160-e5fkhrtvmrn5el1v4vl83h8k7do5dr1c.apps.googleusercontent.com";
+const CATS=["Petrol","Maintenance","Road tax","Insurance","Car wash"];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const rm=n=>"RM "+n.toLocaleString("en-MY",{minimumFractionDigits:2,maximumFractionDigits:2});
+const num=(n,d=1)=>n.toLocaleString("en-MY",{minimumFractionDigits:d,maximumFractionDigits:d});
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const monthName=m=>new Date(m+"-15T00:00:00").toLocaleDateString("en-GB",{month:"short",year:"numeric"});
+const dayName=s=>new Date(s+"T00:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"2-digit"});
+const byDate=(a,b)=>a.date.localeCompare(b.date)||a.created-b.created;
+const sum=(a,f)=>a.reduce((t,x)=>t+f(x),0);
+
+/* A tank = fuel bought at pump N-1, driven until pump N. */
+function tanks(fills,price){
+  const f=[...fills].sort(byDate),out=[];
+  for(let i=1;i<f.length;i++){
+    const prev=f[i-1],cur=f[i];
+    if(!(cur.distance>0)||!(prev.amount>0))continue;
+    out.push({date:cur.date,from:prev.date,station:prev.station,distance:cur.distance,cost:prev.amount,litres:prev.litres>0?prev.litres:price>0?prev.amount/price:null});
+  }
+  return out;
+}
+function stats(t){
+  const km=sum(t,x=>x.distance),cost=sum(t,x=>x.cost),wl=t.filter(x=>x.litres),l=sum(wl,x=>x.litres);
+  return {n:t.length,km,cost,kmrm:cost?km/cost:null,per100:km?cost/km*100:null,kml:l?sum(wl,x=>x.distance)/l:null};
+}
+
+/* ---------- road tax ---------- */
+const WARN_DAYS=30;
+const dayNum=s=>Date.parse(s+"T00:00:00Z")/864e5;
+const addDays=(s,n)=>new Date((dayNum(s)+n)*864e5).toISOString().slice(0,10);
+function taxState(expiry,now){
+  const left=dayNum(expiry)-dayNum(now),days=n=>n+(n===1?" day":" days");
+  const text=left<0?`Road tax expired ${days(-left)} ago.`:left===0?"Road tax expires today.":`Road tax expires in ${days(left)}.`;
+  return {left,urgent:left<=WARN_DAYS,text};
+}
+function calLink(expiry,before){
+  const on=addDays(expiry,-before),ymd=s=>s.replaceAll("-","");
+  return "https://calendar.google.com/calendar/render?"+new URLSearchParams({action:"TEMPLATE",text:before?"Road tax expires on "+dayName(expiry):"Road tax expires today",dates:ymd(on)+"/"+ymd(addDays(on,1))});
+}
+/* same day next or previous year; 29 Feb becomes 28 Feb */
+function addYears(s,n){
+  const [y,m,d]=s.split("-").map(Number),last=new Date(Date.UTC(y+n,m,0)).getUTCDate();
+  return `${y+n}-${String(m).padStart(2,"0")}-${String(Math.min(d,last)).padStart(2,"0")}`;
+}
+const fullDate=s=>new Date(s+"T00:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"});
+let shownRenewed="";
+function renderTax(){
+  const saved=view().settings.find(x=>x.id==="roadtax");
+  /* records saved before renewal dates hold only the expiry */
+  const expiry=saved?.renewed?addYears(saved.renewed,1):saved?.expiry||"";
+  const renewed=saved?.renewed||(expiry?addYears(expiry,-1):"");
+  const st=expiry?taxState(expiry,today()):null;
+  $("taxCard").hidden=tab!=="overview";
+  $("taxCount").hidden=!st;
+  $("taxCount").className=st?.urgent?"alert":"";
+  if(st)$("taxCount").textContent=st.text+(!st.urgent?"":st.left<0?" Renew it before you drive.":" Renew it soon.");
+  $("taxDate").textContent=expiry?fullDate(expiry):"Not set";
+  $("taxLinks").hidden=!st||st.left<0;
+  if(st){$("calEarly").href=calLink(expiry,14);$("calDay").href=calLink(expiry,0);$("calEarly").parentElement.hidden=st.left<14}
+  if(renewed!==shownRenewed){$("renewed").value=renewed;shownRenewed=renewed}
+  $("saveExpiry").disabled=!loaded||!!sample;
+}
+
+/* ---------- state ---------- */
+let data={fills:[],expenses:[],settings:[]},sample=null,store=null,loaded=false;
+let tab="overview",kind="fill",editing=null,period="all",metric="kmrm",confirmDel=null;
+const view=()=>sample||data;
+const inPeriod=x=>period==="all"||x.date.startsWith(period);
+
+/* ---------- storage ---------- */
+/* ---------- Google Drive sync ---------- */
+const DRIVE_FILE="car-cost-log.json",COLS=["fills","expenses","settings"];
+const blank=()=>({fills:[],expenses:[],settings:[]});
+/* Combine two copies record by record. The newest change wins, deletions included. */
+function mergeData(a,b){
+  const out=blank();
+  for(const c of COLS){
+    const m=new Map();
+    for(const r of[...(a?.[c]||[]),...(b?.[c]||[])]){
+      const had=m.get(r.id);
+      if(!had||(r.updated||0)>(had.updated||0))m.set(r.id,r);
+    }
+    out[c]=[...m.values()].sort((x,y)=>String(x.id).localeCompare(String(y.id)));
+  }
+  return out;
+}
+const live=d=>{const o=blank();for(const c of COLS)o[c]=d[c].filter(r=>!r.deleted);return o};
+async function driveSync(token,readLocal,writeLocal){
+  const call=async(url,opt={})=>{
+    const r=await fetch(url,{...opt,headers:{Authorization:"Bearer "+token,...opt.headers}});
+    if(!r.ok){const e=new Error("Drive "+r.status);e.status=r.status;throw e}
+    return r;
+  };
+  const api="https://www.googleapis.com/drive/v3/files",up="https://www.googleapis.com/upload/drive/v3/files";
+  const q=new URLSearchParams({q:"name='"+DRIVE_FILE+"' and trashed=false",orderBy:"createdTime",fields:"files(id)"});
+  const {files}=await(await call(api+"?"+q)).json();
+  let remote=blank();
+  for(const f of files)remote=mergeData(remote,await(await call(api+"/"+f.id+"?alt=media")).json());
+  const merged=mergeData(readLocal(),remote);
+  writeLocal(merged);
+  const body=JSON.stringify(merged);
+  if(files.length&&body===JSON.stringify(remote))return;
+  if(files.length)await call(up+"/"+files[0].id+"?uploadType=media",{method:"PATCH",headers:{"Content-Type":"application/json"},body});
+  else{
+    const edge="carlog-boundary",part=x=>"--"+edge+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+x+"\r\n";
+    await call(up+"?uploadType=multipart",{method:"POST",headers:{"Content-Type":"multipart/related; boundary="+edge},body:part(JSON.stringify({name:DRIVE_FILE}))+part(body)+"--"+edge+"--"});
+  }
+}
+
+/* ---------- records kept on this device ---------- */
+const readRaw=()=>{try{return{...blank(),...JSON.parse(localStorage.getItem("carlog"))}}catch{return blank()}};
+const saveRaw=d=>{localStorage.setItem("carlog",JSON.stringify(d));data=live(d)};
+let drive=null;
+function localStore(){
+  const change=(col,doc)=>{const d=readRaw();d[col]=d[col].filter(x=>x.id!==doc.id).concat(doc);saveRaw(d);render();drive?.changed()};
+  data=live(readRaw());loaded=true;
+  return {
+    async put(col,id,doc){change(col,{...doc,id,updated:Date.now()})},
+    async del(col,id){change(col,{id,deleted:true,updated:Date.now()})}
+  };
+}
+function startDrive(){
+  let token=null,expires=0,client=null,busy=false,again=false;
+  const PENDING="carlog.pending";
+  const show=(text,label)=>{$("driveStatus").textContent=text;$("driveBtn").textContent=label};
+  const valid=()=>token&&Date.now()<expires;
+  const waiting=()=>localStorage.getItem(PENDING)?"Some changes are only on this device. Sync to save them to Drive.":"Sync to get the latest records from your Drive.";
+  async function sync(){
+    if(busy){again=true;return}
+    busy=true;
+    try{
+      do{
+        again=false;
+        show("Syncing with Google Drive…","Sync now");
+        await driveSync(token,readRaw,d=>{saveRaw(d);render()});
+      }while(again);
+      localStorage.removeItem(PENDING);
+      show("Saved to Google Drive at "+new Date().toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})+".","Sync now");
+    }catch(e){
+      if(e.status===401)token=null;
+      show("Couldn't sync with Google Drive. Your records are still on this device.","Try again");
+    }
+    busy=false;
+  }
+  drive={changed(){localStorage.setItem(PENDING,"1");if(valid())sync();else show(waiting(),"Sync now")}};
+  $("driveBar").hidden=false;
+  show(waiting(),"Connect Google Drive");
+  $("driveBtn").addEventListener("click",()=>{
+    if(valid())return sync();
+    if(!client)return show("Google sign-in hasn't loaded. Check your connection and reload.","Connect Google Drive");
+    client.requestAccessToken({prompt:""});
+  });
+  const script=document.createElement("script");
+  script.src="https://accounts.google.com/gsi/client";
+  script.onload=()=>{client=google.accounts.oauth2.initTokenClient({
+    client_id:GOOGLE_CLIENT_ID,
+    scope:"https://www.googleapis.com/auth/drive.file",
+    callback:r=>{if(r.error)return show("Google Drive wasn't connected.","Connect Google Drive");token=r.access_token;expires=Date.now()+(r.expires_in-60)*1000;sync()},
+    error_callback:()=>show("The Google sign-in window was closed or blocked.","Connect Google Drive")
+  })};
+  document.head.appendChild(script);
+}
+async function connect(){
+  const banner=t=>{$("banner").textContent=t;$("banner").hidden=!t};
+  let db=null;
+  try{db=window.claude?.use?await window.claude.use("db"):null}catch{}
+  if(!db){
+    if(window.claude){banner("Saved records can't be reached in this view. Open the page while signed in to claude.ai.");return}
+    store=localStore();
+    if(GOOGLE_CLIENT_ID)startDrive();else banner("Records are saved in this browser only.");
+    render();return;
+  }
+  const got={};
+  const timer=setTimeout(()=>banner("Still loading your records. Check your connection."),10000);
+  for(const col of["fills","expenses","settings"]){
+    db.collection(col).onSnapshot(s=>{
+      data={...data,[col]:s.docs.map(d=>({...d.data(),id:d.id}))};
+      if(!s.metadata.fromCache)got[col]=true;
+      if(got.fills&&got.expenses&&got.settings){loaded=true;clearTimeout(timer);banner("")}
+      render();
+    },()=>{clearTimeout(timer);banner("Your records couldn't be loaded. Reload the page to try again.")});
+  }
+  store={put:(c,id,doc)=>db.collection(c).doc(id).set(doc),del:(c,id)=>db.collection(c).doc(id).delete()};
+  render();
+}
+
+/* ---------- charts ---------- */
+function niceMax(v){if(!(v>0))return 1;const p=10**Math.floor(Math.log10(v));return [1,2,3,4,6,8,10].map(m=>m*p).find(s=>s>=v)}
+const W=()=>Math.max(260,Math.min(640,document.documentElement.clientWidth-32)-30);
+const axisNum=v=>v>=1000?num(v/1000,v%1000?1:0)+"k":num(v,Number.isInteger(v)?0:v*10%1?2:1);
+function frame(max,w,h,L,T,B){
+  let s="";for(let i=0;i<=4;i++){const v=max*i/4,y=T+(h-T-B)*(1-i/4);s+=`<line class="grid" x1="${L}" x2="${w}" y1="${y}" y2="${y}"/><text x="${L-6}" y="${y+4}" text-anchor="end">${axisNum(v)}</text>`}
+  return s;
+}
+const mark=(st,x,y,tip)=>st==="Shell"
+  ?`<circle cx="${x}" cy="${y}" r="5" fill="var(--shell)" stroke="var(--card)" stroke-width="2"/><circle cx="${x}" cy="${y}" r="14" fill="transparent" data-tip="${esc(tip)}"/>`
+  :`<path d="M${x} ${y-7}L${x+7} ${y}L${x} ${y+7}L${x-7} ${y}Z" fill="var(--caltex)" stroke="var(--card)" stroke-width="2"/><circle cx="${x}" cy="${y}" r="14" fill="transparent" data-tip="${esc(tip)}"/>`;
+const stationLegend=`<div class="legend"><span><i class="key dot" style="background:var(--shell)"></i>Shell</span><span><i class="key dia" style="background:var(--caltex)"></i>Caltex</span></div>`;
+
+function trendChart(t,key,unit){
+  const pts=t.map(x=>({...x,v:stats([x])[key]})).filter(x=>x.v!=null);
+  if(!pts.length)return `<p class="muted">No tanks with this figure in the period.</p>`;
+  const w=W(),h=200,L=38,T=10,B=24,max=niceMax(Math.max(...pts.map(p=>p.v))*1.05);
+  const x=i=>pts.length===1?(L+w)/2:L+12+i*(w-L-24)/(pts.length-1),y=v=>T+(h-T-B)*(1-v/max);
+  let s=frame(max,w,h,L,T,B)+`<polyline fill="none" stroke="var(--muted)" stroke-width="2" points="${pts.map((p,i)=>x(i)+","+y(p.v)).join(" ")}"/>`;
+  s+=pts.map((p,i)=>mark(p.station,x(i),y(p.v),`${dayName(p.from)} to ${dayName(p.date)} · ${p.station}\n${num(p.v,2)} ${unit}\n${num(p.distance)} km on ${rm(p.cost)}`)).join("");
+  s+=`<text x="${L}" y="${h-4}">${dayName(pts[0].date)}</text>`;
+  if(pts.length>1)s+=`<text x="${w}" y="${h-4}" text-anchor="end">${dayName(pts.at(-1).date)}</text>`;
+  return `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(unit)} for each tank">${s}</svg>`;
+}
+function scatterChart(t){
+  const w=W(),h=220,L=42,T=10,B=38,mx=niceMax(Math.max(...t.map(x=>x.cost))*1.05),my=niceMax(Math.max(...t.map(x=>x.distance))*1.05);
+  const x=v=>L+(w-L-8)*v/mx,y=v=>T+(h-T-B)*(1-v/my);
+  let s=frame(my,w,h,L,T,B);
+  for(let i=1;i<=4;i++)s+=`<text x="${x(mx*i/4)}" y="${h-22}" text-anchor="middle">${axisNum(mx*i/4)}</text>`;
+  s+=t.map(p=>mark(p.station,x(p.cost),y(p.distance),`${p.station} · ${dayName(p.from)}\n${num(p.distance)} km on ${rm(p.cost)}`)).join("");
+  s+=`<text x="${w}" y="${h-4}" text-anchor="end">RM paid for the tank →</text>`;
+  return `<p class="muted">Km driven (up) against RM paid. Higher for the same RM is better.</p><svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Distance against amount paid for each tank">${s}</svg>`;
+}
+/* months: stacked columns, latest 12 */
+function monthChart(rows,series,fmt){
+  const months=[...new Set(rows.map(r=>r.date.slice(0,7)))].sort();
+  let shown=months.slice(-12);
+  if(period!=="all"&&months.includes(period)&&!shown.includes(period)){const i=months.indexOf(period);shown=months.slice(Math.max(0,i-11),i+1)}
+  if(!shown.length)return `<p class="muted">Nothing recorded yet.</p>`;
+  const tot=shown.map(m=>sum(rows.filter(r=>r.date.startsWith(m)),r=>r.value));
+  const w=W(),h=200,L=38,T=18,B=24,max=niceMax(Math.max(...tot)),band=(w-L)/shown.length,bw=Math.min(24,band*.7);
+  let s=frame(max,w,h,L,T,B);
+  shown.forEach((m,i)=>{
+    const cx=L+band*i+band/2;let base=h-B;
+    const parts=series.map(k=>({...k,v:sum(rows.filter(r=>r.date.startsWith(m)&&r.key===k.name),r=>r.value)})).filter(p=>p.v>0);
+    const tip=monthName(m)+"\n"+parts.map(p=>p.name+": "+fmt(p.v)).join("\n")+"\nTotal: "+fmt(tot[i]);
+    s+=`<g opacity="${period==="all"||period===m?1:.35}">`;
+    parts.forEach(p=>{const ph=(h-T-B)*p.v/max;base-=ph;s+=`<rect x="${cx-bw/2}" y="${base}" width="${bw}" height="${Math.max(1,ph-2)}" rx="2" fill="${p.color}"/>`});
+    s+=`</g>`;
+    if(period===m||(period==="all"&&i===shown.length-1))s+=`<text class="val" x="${Math.min(cx,w-30)}" y="${base-5}" text-anchor="middle">${esc(fmt(tot[i]).replace(/\.\d\d$/,""))}</text>`;
+    const every=Math.ceil(shown.length*40/(w-L));
+    if((shown.length-1-i)%every===0)s+=`<text x="${cx}" y="${h-7}" text-anchor="middle">${new Date(m+"-15").toLocaleDateString("en-GB",{month:"short"})}${m.endsWith("-01")?" "+m.slice(2,4):""}</text>`;
+    s+=`<rect x="${L+band*i}" y="${T}" width="${band}" height="${h-T-B}" fill="transparent" data-tip="${esc(tip)}"/>`;
+  });
+  const legend=`<div class="legend">${series.map(k=>`<span><i class="key" style="background:${k.color}"></i>${k.name}</span>`).join("")}</div>`;
+  return legend+`<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Monthly totals">${s}</svg>`;
+}
+const STATIONS=[{name:"Shell",color:"var(--shell)"},{name:"Caltex",color:"var(--caltex)"}];
+const stat=(label,value)=>`<div class="stat"><b>${value}</b><span>${label}</span></div>`;
+const panel=(title,body)=>`<div class="panel"><h2>${title}</h2>${body}</div>`;
+const stack=a=>`<div style="display:flex;flex-direction:column;gap:14px">${a.join("")}</div>`;
+
+/* ---------- pages ---------- */
+function costRows(){
+  const d=view();
+  return d.fills.map(f=>({date:f.date,key:"Petrol",value:f.amount})).concat(d.expenses.map(e=>({date:e.date,key:e.category,value:e.amount})));
+}
+function renderOverview(){
+  const rows=costRows(),p=rows.filter(inPeriod),total=sum(p,r=>r.value);
+  const petrol=sum(p.filter(r=>r.key==="Petrol"),r=>r.value);
+  const byCat=CATS.map(c=>({c,v:sum(p.filter(r=>r.key===c),r=>r.value)}));
+  const max=Math.max(1,...byCat.map(x=>x.v));
+  const bars=byCat.map((x,i)=>`<div><div class="row"><span><i class="key" style="background:var(--c${i+1})"></i>${x.c}</span><strong>${rm(x.v)}</strong></div><div style="height:8px;border-radius:0 4px 4px 0;width:${x.v/max*100}%;background:var(--c${i+1})"></div></div>`).join("");
+  $("overview").innerHTML=stack([
+    `<div class="stats">${stat("Total spent",rm(total))}${stat("Petrol",rm(petrol))}</div>`,
+    panel("Where the money went",total?bars:`<p class="muted">No costs in this period yet. Use Add record to log one.</p>`),
+    panel("Monthly spending",monthChart(rows,CATS.map((c,i)=>({name:c,color:`var(--c${i+1})`})),rm))
+  ]);
+}
+function renderFuel(){
+  const d=view(),all=tanks(d.fills,fuelPrice()),t=all.filter(inPeriod),s=stats(t);
+  const metrics={kmrm:["km per RM","Higher is better"],per100:["RM per 100 km","Lower is better"],kml:["km per litre","Higher is better"]};
+  const v=(x,dec=2)=>x==null?"–":num(x,dec);
+  const last=[...d.fills].sort(byDate).at(-1);
+  const pending=last?`<p class="muted">Current tank: ${rm(last.amount)} at ${esc(last.station)} on ${dayName(last.date)}. Its efficiency shows after your next pump.</p>`:"";
+  if(!all.length){
+    $("fuel").innerHTML=stack([panel("Not enough pumps yet",`<p>Efficiency needs two pumps. The second one records how far the first tank took you.</p>${pending}`)]);return;
+  }
+  const by=STATIONS.map(k=>({...k,...stats(t.filter(x=>x.station===k.name))}));
+  const [a,b]=by;
+  let verdict="Log tanks from both stations to compare them.";
+  if(a.n&&b.n){
+    const [win,lose]=a.kmrm>=b.kmrm?[a,b]:[b,a],pct=(win.kmrm/lose.kmrm-1)*100;
+    verdict=pct<0.5?"Both stations give about the same distance per RM.":`${win.name} took you ${num(pct)}% further per RM.`;
+    if(Math.min(a.n,b.n)<3)verdict+=" Only a few tanks so far, so treat this as early.";
+  }
+  const cmp=`<p><strong>${verdict}</strong></p><div class="scroll"><table><tr><th></th>${by.map(k=>`<th><i class="key ${k.name==="Shell"?"dot":"dia"}" style="background:${k.color}"></i>${k.name}</th>`).join("")}</tr>${
+    [["Tanks",k=>k.n],["Distance (km)",k=>num(k.km)],["Paid",k=>rm(k.cost)],["km per RM",k=>v(k.kmrm)],["RM per 100 km",k=>v(k.per100)],["km per litre",k=>v(k.kml)]]
+    .map(([l,f])=>`<tr><td>${l}</td>${by.map(k=>`<td>${f(k)}</td>`).join("")}</tr>`).join("")}</table></div>`;
+  const seg=`<div class="seg" role="group" aria-label="Efficiency measure" style="align-self:flex-start;flex-wrap:wrap">${Object.entries(metrics).map(([k,[n]])=>`<button type="button" data-metric="${k}" aria-pressed="${metric===k}">${n}</button>`).join("")}</div>`;
+  const trend=seg+`<p class="muted">${metrics[metric][1]}. One point per tank, marked by the station that filled it.</p>`+stationLegend+trendChart(t,metric,metrics[metric][0]);
+  const table=`<div class="scroll"><table><tr><th>Ended</th><th>Station</th><th>km</th><th>Paid</th><th>km/RM</th><th>RM/100km</th><th>km/L</th></tr>${[...t].reverse().map(x=>{const q=stats([x]);return `<tr><td>${dayName(x.date)}</td><td>${esc(x.station)}</td><td>${num(x.distance)}</td><td>${num(x.cost,2)}</td><td>${v(q.kmrm)}</td><td>${v(q.per100)}</td><td>${v(q.kml)}</td></tr>`}).join("")}</table></div>`;
+  const monthly=(f,fmt)=>monthChart(all.map(x=>({date:x.date,key:x.station,value:f(x)})),STATIONS,fmt);
+  $("fuel").innerHTML=stack([
+    `<div class="stats">${stat("km per RM",v(s.kmrm))}${stat("RM per 100 km",v(s.per100))}${stat("km driven",num(s.km))}${stat("km per litre",v(s.kml))}</div>`,
+    pending?`<div>${pending}</div>`:"",
+    ...(t.length?[panel("Efficiency over time",trend),panel("Shell vs Caltex",cmp),panel("Distance for each RM paid",stationLegend+scatterChart(t))]
+      :[panel("No tanks in this month",`<p class="muted">Pick another period.</p>`)]),
+    panel("Monthly distance by station",monthly(x=>x.distance,n=>num(n,0)+" km")),
+    panel("Monthly fuel used up, by station",`<p class="muted">Cost of the tanks finished in each month.</p>`+monthly(x=>x.cost,rm)),
+    t.length?panel("All tanks",table):""
+  ]);
+}
+function renderList(){
+  const d=view();
+  const rows=d.fills.map(f=>({...f,col:"fills"})).concat(d.expenses.map(e=>({...e,col:"expenses"}))).filter(inPeriod).sort(byDate).reverse();
+  $("list").innerHTML=rows.length?rows.map(r=>{
+    const title=r.col==="fills"?`${esc(r.station)} petrol`:esc(r.category);
+    const extra=r.col==="fills"?[r.distance>0?num(r.distance)+" km since last pump":"",r.litres>0?num(r.litres,2)+" L":""].filter(Boolean).join(" · "):esc(r.memo);
+    const key=r.col+"/"+r.id;
+    const acts=sample?"":confirmDel===key
+      ?`<button type="button" class="small danger" data-yes="${esc(key)}">Delete it</button><button type="button" class="small" data-no>Keep</button>`
+      :`<button type="button" class="small" data-edit="${esc(key)}">Edit</button><button type="button" class="small danger" data-del="${esc(key)}">Delete</button>`;
+    return `<div class="item"><div><strong>${title} · ${rm(r.amount)}</strong><div class="muted">${dayName(r.date)}${extra?" · "+extra:""}</div></div><div class="acts">${acts}</div></div>`;
+  }).join(""):`<p class="muted">Nothing recorded in this period.</p>`;
+}
+const fuelPrice=()=>view().settings.find(x=>x.id==="fuel")?.price||null;
+let shownPrice=null;
+function renderPrice(){
+  const p=fuelPrice();
+  $("priceText").textContent=p?"RM "+p.toFixed(2)+" per litre":"Not set";
+  if(p!==shownPrice){$("fuelPrice").value=p??"";shownPrice=p}
+  $("savePrice").disabled=!loaded||!!sample;
+}
+function renderForm(){
+  renderPrice();
+  document.querySelectorAll(".f").forEach(e=>e.hidden=kind!=="fill");
+  document.querySelectorAll(".e").forEach(e=>e.hidden=kind!=="expense");
+  document.querySelectorAll("[data-kind]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.kind===kind));
+  $("formTitle").textContent=(editing?"Edit ":"New ")+(kind==="fill"?"petrol pump":"cost");
+  $("cancel").hidden=!editing;
+  $("save").disabled=!loaded||!!sample;
+  $("save").textContent=sample?"Leave sample data to save":loaded?"Save":"Loading…";
+}
+function render(){
+  const months=[...new Set(costRows().map(r=>r.date.slice(0,7)).concat(tanks(view().fills,fuelPrice()).map(t=>t.date.slice(0,7))))].sort().reverse();
+  if(period!=="all"&&!months.includes(period))months.unshift(period);
+  $("period").innerHTML=`<option value="all">All time</option>`+months.map(m=>`<option value="${esc(m)}">${monthName(m)}</option>`).join("");
+  $("period").value=period;
+  $("sampleBtn").textContent=sample?"Back to my records":"See sample data";
+  $("sampleBtn").hidden=!sample&&(data.fills.length+data.expenses.length>0);
+  for(const id of["overview","fuel","add"])$(id).hidden=id!==tab;
+  document.querySelectorAll("[data-tab]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.tab===tab));
+  $("tip").style.display="none";
+  renderTax();
+  if(tab==="overview")renderOverview();else if(tab==="fuel")renderFuel();else{renderForm();renderList()}
+}
+
+/* ---------- sample (never saved) ---------- */
+function makeSample(){
+  const fills=[],expenses=[],base=new Date();base.setDate(base.getDate()-150);
+  const iso=n=>{const d=new Date(base);d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)};
+  const st=["Shell","Shell","Caltex","Shell","Shell","Shell","Caltex","Shell","Shell","Caltex","Shell","Shell","Shell","Caltex","Shell","Shell"];
+  const kmL=[13.1,12.7,13.4,12.2,13,12.6,12.4,13.3,12.9,12.1,13.2,12.8,13.5,12.5,13];
+  st.forEach((s,i)=>{const amount=[60,70,50,80][i%4],litres=+(amount/2.05).toFixed(2);
+    fills.push({id:"s"+i,date:iso(i*10),created:i,station:s,amount,litres,distance:i?+(fills[i-1].litres*kmL[i-1]).toFixed(1):null})});
+  [["Car wash",12,8],["Car wash",15,66],["Maintenance",280,40],["Road tax",90,75],["Insurance",1150,75],["Car wash",15,120],["Maintenance",95,130]]
+    .forEach(([category,amount,day],i)=>expenses.push({id:"e"+i,date:iso(day),created:i,category,amount,memo:""}));
+  return {fills,expenses,settings:[{id:"fuel",price:2.05},{id:"roadtax",renewed:addYears(addDays(today(),21),-1)}]};
+}
+
+/* ---------- events ---------- */
+function resetForm(){editing=null;$("form").reset();$("date").value=today();$("err").hidden=true}
+const go=t=>{tab=t;confirmDel=null;if(location.hash!=="#"+t)history.replaceState(null,"","#"+t);render()};
+document.addEventListener("click",async e=>{
+  const b=e.target.closest("button");if(!b)return;
+  const d=b.dataset;
+  if(d.tab)go(d.tab);
+  else if(d.kind){if(editing)resetForm();kind=d.kind;renderForm()}
+  else if(d.metric){metric=d.metric;render()}
+  else if(d.del){confirmDel=d.del;renderList()}
+  else if("no"in d){confirmDel=null;renderList()}
+  else if(d.yes){const [c,id]=d.yes.split("/");confirmDel=null;try{await store.del(c,id);if(editing?.id===id)resetForm();render()}catch{$("saved").textContent="Couldn't delete. Try again."}}
+  else if(d.edit){
+    const [c,id]=d.edit.split("/"),r=data[c].find(x=>x.id===id);if(!r)return;
+    resetForm();kind=c==="fills"?"fill":"expense";editing={col:c,id,created:r.created};
+    for(const k of["date","amount","station","distance","category","memo"])if(r[k]!=null)$(k).value=r[k];
+    renderForm();$("formTitle").scrollIntoView({block:"start"});
+  }
+  else if(b.id==="cancel"){resetForm();renderForm()}
+  else if(b.id==="sampleBtn"){sample=sample?null:makeSample();period="all";resetForm();if(sample&&tab==="add")tab="fuel";render()}
+});
+$("saveExpiry").addEventListener("click",async()=>{
+  if(!store||!loaded||sample)return;
+  const renewed=$("renewed").value,fail=m=>{$("taxErr").textContent=m;$("taxErr").hidden=false};
+  $("taxErr").hidden=true;
+  if(!renewed)return fail("Pick the date you renewed it.");
+  if(renewed>today())return fail("The renewal date can't be in the future.");
+  $("saveExpiry").disabled=true;
+  try{await store.put("settings","roadtax",{renewed})}catch{fail("Couldn't save the date. Try again.")}
+  render();
+});
+$("editTax").addEventListener("click",()=>{
+  const open=$("taxEdit").hidden;
+  $("taxEdit").hidden=!open;
+  $("editTax").textContent=open?"Close":"Edit";
+  $("editTax").setAttribute("aria-expanded",open);
+});
+$("period").addEventListener("change",e=>{period=e.target.value;render()});
+$("form").addEventListener("submit",async e=>{
+  e.preventDefault();
+  if(!store||!loaded||sample)return;
+  const fail=m=>{$("err").textContent=m;$("err").hidden=false};
+  $("err").hidden=true;$("saved").textContent="";
+  const date=$("date").value,amount=parseFloat($("amount").value);
+  if(!date)return fail("Pick a date.");
+  if(!(amount>0))return fail("Enter the amount you paid, in RM.");
+  const col=kind==="fill"?"fills":"expenses";
+  const id=editing?.id||Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  const created=editing?.created??Date.now();
+  let doc={date,amount,created};
+  if(kind==="fill"){
+    const distance=parseFloat($("distance").value);
+    const earlier=data.fills.some(f=>f.id!==id&&byDate(f,{date,created})<0);
+    if(earlier&&!(distance>0))return fail("Enter the km you drove since your previous pump.");
+    const old=data.fills.find(f=>f.id===id),price=old?.price||fuelPrice();
+    const litres=price?+(amount/price).toFixed(2):old?.litres??null;
+    doc={...doc,station:$("station").value,distance:distance>0?distance:null,litres,price};
+  }else doc={...doc,category:$("category").value,memo:$("memo").value.trim()};
+  $("save").disabled=true;
+  try{
+    await store.put(col,id,doc);
+    resetForm();$("saved").textContent="Saved "+rm(amount)+" for "+dayName(date)+".";
+  }catch{fail("Couldn't save. Your entry is still here, so try again.")}
+  render();
+});
+$("editPrice").addEventListener("click",()=>{
+  const open=$("priceEdit").hidden;
+  $("priceEdit").hidden=!open;
+  $("editPrice").textContent=open?"Close":"Edit";
+  $("editPrice").setAttribute("aria-expanded",open);
+});
+$("savePrice").addEventListener("click",async()=>{
+  if(!store||!loaded||sample)return;
+  const price=parseFloat($("fuelPrice").value),fail=m=>{$("priceErr").textContent=m;$("priceErr").hidden=false};
+  $("priceErr").hidden=true;
+  if(!(price>0))return fail("Enter the price per litre in RM.");
+  $("savePrice").disabled=true;
+  try{await store.put("settings","fuel",{price})}catch{fail("Couldn't save the price. Try again.")}
+  render();
+});
+const tip=$("tip");
+function showTip(e){
+  const t=e.target.closest?.("[data-tip]");
+  if(!t){tip.style.display="none";return}
+  tip.textContent=t.dataset.tip;tip.style.display="block";
+  tip.style.left=Math.max(8,Math.min(e.clientX+12,innerWidth-tip.offsetWidth-8))+"px";
+  tip.style.top=Math.max(8,e.clientY-tip.offsetHeight-12)+"px";
+}
+document.addEventListener("pointermove",showTip);
+document.addEventListener("pointerdown",showTip);
+addEventListener("scroll",()=>tip.style.display="none",{passive:true});
+let lastW=innerWidth;addEventListener("resize",()=>{if(innerWidth!==lastW){lastW=innerWidth;render()}});
+addEventListener("hashchange",()=>{const h=location.hash.slice(1);if(["overview","fuel","add"].includes(h))go(h)});
+
+/* keep a half-typed entry across page updates */
+const FIELDS=["date","amount","station","distance","category","memo"];
+window.claude?.hot?.snapshot?.(()=>({tab,kind,period,editing,f:Object.fromEntries(FIELDS.map(k=>[k,$(k).value]))}));
+function start(s){
+  resetForm();
+  const h=location.hash.slice(1);
+  if(["overview","fuel","add"].includes(h))tab=h;
+  if(s?.f){({tab,kind,period,editing}=s);for(const k of FIELDS)$(k).value=s.f[k]??""}
+  render();connect();
+}
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
+</script>
+</body>
+</html>

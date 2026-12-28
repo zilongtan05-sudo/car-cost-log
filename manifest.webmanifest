@@ -1,0 +1,15 @@
+{
+  "name": "Car cost log",
+  "short_name": "Car costs",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#1f2226",
+  "theme_color": "#1f2226",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
