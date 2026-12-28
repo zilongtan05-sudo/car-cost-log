@@ -10,6 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="Car costs">
 <meta name="claude:search" content="A car expense tracker for petrol, maintenance, road tax, insurance and car wash. You log each pump and see fuel efficiency by month or all time, compare Shell and Caltex, and view charts of spending and distance.">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<script>try{const t=localStorage.getItem("carlog.theme");if(t)document.documentElement.dataset.theme=t}catch{}</script>
 <style>
 /* Layout: one narrow phone-first column; tabs, period picker, then stacked panels */
 :root{
@@ -83,7 +84,7 @@ th{font-weight:600;color:var(--muted)}
 </head>
 <body>
 <main>
-  <div class="row"><h1 style="display:flex;align-items:center;gap:10px"><img src="icon.png" alt="" width="40" height="40" style="border-radius:9px">Car cost log</h1><button class="small" id="sampleBtn" type="button">See sample data</button></div>
+  <div class="row"><h1 style="display:flex;align-items:center;gap:10px"><img src="icon.png" alt="" width="40" height="40" style="border-radius:9px">Car cost log</h1><div style="display:flex;gap:8px;margin-left:auto"><button class="small" id="themeBtn" type="button">Dark mode</button><button class="small" id="sampleBtn" type="button">See sample data</button></div></div>
   <p class="note" id="banner" hidden></p>
   <div class="panel" id="driveBar" hidden>
     <div class="row">
@@ -606,6 +607,17 @@ $("savePrice").addEventListener("click",async()=>{
   try{await store.put("settings","fuel",{price})}catch{fail("Couldn't save the price. Try again.")}
   render();
 });
+const root=document.documentElement,systemDark=matchMedia("(prefers-color-scheme: dark)");
+const isDark=()=>root.dataset.theme?root.dataset.theme==="dark":systemDark.matches;
+const labelTheme=()=>$("themeBtn").textContent=isDark()?"Light mode":"Dark mode";
+$("themeBtn").addEventListener("click",()=>{
+  root.dataset.theme=isDark()?"light":"dark";
+  try{localStorage.setItem("carlog.theme",root.dataset.theme)}catch{}
+  labelTheme();
+});
+systemDark.addEventListener("change",labelTheme);
+new MutationObserver(labelTheme).observe(root,{attributeFilter:["data-theme"]});
+labelTheme();
 const tip=$("tip");
 function showTip(e){
   const t=e.target.closest?.("[data-tip]");
