@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Car Cost Concern'ed'</title>
+<title>Car cost log</title>
 <link rel="icon" type="image/png" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="apple-mobile-web-app-title" content="Lexus">
+<meta name="apple-mobile-web-app-title" content="Car costs">
 <meta name="claude:search" content="A car expense tracker for petrol, maintenance, road tax, insurance and car wash. You log each pump and see fuel efficiency by month or all time, compare Shell and Caltex, and view charts of spending and distance.">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <script>try{const t=localStorage.getItem("carlog.theme");if(t)document.documentElement.dataset.theme=t}catch{}</script>
@@ -84,13 +84,20 @@ th{font-weight:600;color:var(--muted)}
 </head>
 <body>
 <main>
-  <div class="row"><h1 style="display:flex;align-items:center;gap:10px"><img src="icon.png" alt="" width="40" height="40" style="border-radius:9px">Car Cost Concern'ed'</h1><div style="display:flex;gap:8px;margin-left:auto"><button class="small" id="themeBtn" type="button">Dark mode</button><button class="small" id="sampleBtn" type="button">See sample data</button></div></div>
+  <div class="row"><h1 style="display:flex;align-items:center;gap:10px"><img src="icon.png" alt="" width="40" height="40" style="border-radius:9px">Car cost log</h1><div style="display:flex;gap:8px;margin-left:auto"><button class="small" id="themeBtn" type="button">Dark mode</button><button class="small" id="sampleBtn" type="button">See sample data</button></div></div>
   <p class="note" id="banner" hidden></p>
   <div class="panel" id="driveBar" hidden>
     <div class="row">
       <span id="driveStatus" role="status" class="muted" style="flex:1;min-width:180px"></span>
-      <button type="button" class="small" id="driveBtn">Connect Google Drive</button>
+      <button type="button" class="small" id="driveBtn">Set up sync</button>
+      <button type="button" class="small" id="driveEdit" hidden>Change</button>
     </div>
+    <form id="syncForm" hidden novalidate>
+      <label class="full">Apps Script link<input type="url" id="syncUrl" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label>
+      <label class="full">Password<input type="password" id="syncPass" autocomplete="current-password"></label>
+      <p class="full err" id="syncErr" role="alert" hidden></p>
+      <div class="full"><button type="submit" class="primary">Save and sync</button></div>
+    </form>
   </div>
   <nav aria-label="Pages">
     <button type="button" data-tab="overview">Costs</button>
@@ -168,8 +175,6 @@ th{font-weight:600;color:var(--muted)}
 <div id="tip"></div>
 
 <script>
-/* For the GitHub Pages version: paste your Google OAuth client ID between the quotes. */
-const GOOGLE_CLIENT_ID="490207942160-e5fkhrtvmrn5el1v4vl83h8k7do5dr1c.apps.googleusercontent.com";
 const CATS=["Petrol","Maintenance","Road tax","Insurance","Car wash"];
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -240,8 +245,8 @@ const view=()=>sample||data;
 const inPeriod=x=>period==="all"||x.date.startsWith(period);
 
 /* ---------- storage ---------- */
-/* ---------- Google Drive sync ---------- */
-const DRIVE_FILE="car-cost-log.json",COLS=["fills","expenses","settings"];
+/* ---------- Google Drive sync, through your own Apps Script ---------- */
+const COLS=["fills","expenses","settings"];
 const blank=()=>({fills:[],expenses:[],settings:[]});
 /* Combine two copies record by record. The newest change wins, deletions included. */
 function mergeData(a,b){
@@ -257,26 +262,12 @@ function mergeData(a,b){
   return out;
 }
 const live=d=>{const o=blank();for(const c of COLS)o[c]=d[c].filter(r=>!r.deleted);return o};
-async function driveSync(token,readLocal,writeLocal){
-  const call=async(url,opt={})=>{
-    const r=await fetch(url,{...opt,headers:{Authorization:"Bearer "+token,...opt.headers}});
-    if(!r.ok){const e=new Error("Drive "+r.status);e.status=r.status;throw e}
-    return r;
-  };
-  const api="https://www.googleapis.com/drive/v3/files",up="https://www.googleapis.com/upload/drive/v3/files";
-  const q=new URLSearchParams({q:"name='"+DRIVE_FILE+"' and trashed=false",orderBy:"createdTime",fields:"files(id)"});
-  const {files}=await(await call(api+"?"+q)).json();
-  let remote=blank();
-  for(const f of files)remote=mergeData(remote,await(await call(api+"/"+f.id+"?alt=media")).json());
-  const merged=mergeData(readLocal(),remote);
-  writeLocal(merged);
-  const body=JSON.stringify(merged);
-  if(files.length&&body===JSON.stringify(remote))return;
-  if(files.length)await call(up+"/"+files[0].id+"?uploadType=media",{method:"PATCH",headers:{"Content-Type":"application/json"},body});
-  else{
-    const edge="carlog-boundary",part=x=>"--"+edge+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+x+"\r\n";
-    await call(up+"?uploadType=multipart",{method:"POST",headers:{"Content-Type":"multipart/related; boundary="+edge},body:part(JSON.stringify({name:DRIVE_FILE}))+part(body)+"--"+edge+"--"});
-  }
+async function syncOnce(cfg,readLocal,writeLocal){
+  /* sent as plain text so the browser allows the request to Apps Script */
+  const r=await fetch(cfg.url,{method:"POST",body:JSON.stringify({password:cfg.password,data:readLocal()})});
+  const out=await r.json();
+  if(!out.ok){const e=new Error(out.error);e.code=out.error;throw e}
+  writeLocal(mergeData(readLocal(),out.data));
 }
 
 /* ---------- records kept on this device ---------- */
@@ -291,47 +282,65 @@ function localStore(){
     async del(col,id){change(col,{id,deleted:true,updated:Date.now()})}
   };
 }
-function startDrive(){
-  let token=null,expires=0,client=null,busy=false,again=false;
-  const PENDING="carlog.pending";
-  const show=(text,label)=>{$("driveStatus").textContent=text;$("driveBtn").textContent=label};
-  const valid=()=>token&&Date.now()<expires;
-  const waiting=()=>localStorage.getItem(PENDING)?"Some changes are only on this device. Sync to save them to Drive.":"Sync to get the latest records from your Drive.";
+function startSync(){
+  const CONFIG="carlog.sync",PENDING="carlog.pending";
+  let cfg=null,busy=false,again=false;
+  try{cfg=JSON.parse(localStorage.getItem(CONFIG))}catch{}
+  /* remove what the earlier sign-in version stored */
+  localStorage.removeItem("carlog.token");localStorage.removeItem("carlog.linked");
+  const show=text=>{
+    $("driveStatus").textContent=text;
+    $("driveBtn").textContent=cfg?"Sync now":"Set up sync";
+    $("driveEdit").hidden=!cfg;
+  };
+  const openForm=open=>{
+    $("syncForm").hidden=!open;
+    if(open){$("syncUrl").value=cfg?.url||"";$("syncPass").value=cfg?.password||""}
+  };
   async function sync(){
+    if(!cfg)return;
     if(busy){again=true;return}
     busy=true;
     try{
       do{
         again=false;
-        show("Syncing with Google Drive…","Sync now");
-        await driveSync(token,readRaw,d=>{saveRaw(d);render()});
+        show("Syncing with Google Drive…");
+        await syncOnce(cfg,readRaw,d=>{saveRaw(d);render()});
       }while(again);
       localStorage.removeItem(PENDING);
-      show("Saved to Google Drive at "+new Date().toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})+".","Sync now");
+      show("Saved to Google Drive at "+new Date().toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})+".");
     }catch(e){
-      if(e.status===401)token=null;
-      show("Couldn't sync with Google Drive. Your records are still on this device.","Try again");
+      if(e.code==="password"){show("The password doesn't match the one in your script.");openForm(true)}
+      else if(e.code==="not-set")show("Set a password of at least 12 characters in your script, then deploy it again.");
+      else show("Couldn't reach Google Drive. Your records are still on this device.");
     }
     busy=false;
   }
-  drive={changed(){localStorage.setItem(PENDING,"1");if(valid())sync();else show(waiting(),"Sync now")}};
+  drive={changed(){
+    localStorage.setItem(PENDING,"1");
+    if(cfg)sync();else show("Records are only on this device. Set up sync to save them to Drive.");
+  }};
   $("driveBar").hidden=false;
-  show(waiting(),"Connect Google Drive");
-  $("driveBtn").addEventListener("click",()=>{
-    if(valid())return sync();
-    if(!client)return show("Google sign-in hasn't loaded. Check your connection and reload.","Connect Google Drive");
-    client.requestAccessToken({prompt:""});
+  show(cfg?"Ready to sync.":"Records are only on this device. Set up sync to save them to Drive.");
+  $("driveBtn").addEventListener("click",()=>cfg?sync():openForm($("syncForm").hidden));
+  $("driveEdit").addEventListener("click",()=>openForm($("syncForm").hidden));
+  $("syncForm").addEventListener("submit",e=>{
+    e.preventDefault();
+    const url=$("syncUrl").value.trim(),password=$("syncPass").value;
+    const fail=m=>{$("syncErr").textContent=m;$("syncErr").hidden=false};
+    $("syncErr").hidden=true;
+    /* the password is only ever sent to Google's script address */
+    if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url))return fail("Paste the web app link that starts with https://script.google.com and ends with /exec.");
+    if(!password)return fail("Enter the password you put in the script.");
+    cfg={url,password};
+    localStorage.setItem(CONFIG,JSON.stringify(cfg));
+    openForm(false);sync();
   });
-  const script=document.createElement("script");
-  script.src="https://accounts.google.com/gsi/client";
-  script.onload=()=>{client=google.accounts.oauth2.initTokenClient({
-    client_id:GOOGLE_CLIENT_ID,
-    scope:"https://www.googleapis.com/auth/drive.file",
-    callback:r=>{if(r.error)return show("Google Drive wasn't connected.","Connect Google Drive");token=r.access_token;expires=Date.now()+(r.expires_in-60)*1000;sync()},
-    error_callback:()=>show("The Google sign-in window was closed or blocked.","Connect Google Drive")
-  })};
-  document.head.appendChild(script);
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")sync()});
+  addEventListener("online",sync);
+  sync();
 }
+
 async function connect(){
   const banner=t=>{$("banner").textContent=t;$("banner").hidden=!t};
   let db=null;
@@ -339,8 +348,7 @@ async function connect(){
   if(!db){
     if(window.claude){banner("Saved records can't be reached in this view. Open the page while signed in to claude.ai.");return}
     store=localStore();
-    if(GOOGLE_CLIENT_ID)startDrive();else banner("Records are saved in this browser only.");
-    render();return;
+    render();startSync();return;
   }
   const got={};
   const timer=setTimeout(()=>banner("Still loading your records. Check your connection."),10000);
