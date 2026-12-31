@@ -545,6 +545,25 @@ function makeSample(){
 /* ---------- events ---------- */
 function resetForm(){editing=null;$("form").reset();$("date").value=today();$("err").hidden=true}
 const go=t=>{tab=t;confirmDel=null;if(location.hash!=="#"+t)history.replaceState(null,"","#"+t);render()};
+
+/* swipe left or right to move between the three pages */
+let swipe=null;
+document.addEventListener("touchstart",e=>{
+  swipe=null;
+  /* leave typing fields and sideways-scrolling tables alone */
+  const box=e.target.closest?.(".scroll");
+  if(e.touches.length!==1||e.target.closest?.("input,select,textarea")||(box&&box.scrollWidth>box.clientWidth))return;
+  swipe={x:e.touches[0].clientX,y:e.touches[0].clientY};
+},{passive:true});
+document.addEventListener("touchcancel",()=>{swipe=null});
+document.addEventListener("touchend",e=>{
+  if(!swipe)return;
+  const dx=e.changedTouches[0].clientX-swipe.x,dy=e.changedTouches[0].clientY-swipe.y;
+  swipe=null;
+  if(Math.abs(dx)<60||Math.abs(dx)<2*Math.abs(dy))return;
+  const pages=["overview","fuel","add"],next=pages[pages.indexOf(tab)+(dx<0?1:-1)];
+  if(next){$("tip").style.display="none";go(next);scrollTo(0,0)}
+});
 document.addEventListener("click",async e=>{
   const b=e.target.closest("button");if(!b)return;
   const d=b.dataset;
