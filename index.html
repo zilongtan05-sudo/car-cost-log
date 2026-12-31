@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="apple-mobile-web-app-title" content="Lexus">
+<meta name="apple-mobile-web-app-title" content="Car Cost Concern">
 <meta name="claude:search" content="A car expense tracker for petrol, maintenance, road tax, insurance and car wash. You log each pump and see fuel efficiency by month or all time, compare Shell and Caltex, and view charts of spending and distance.">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <script>try{const t=localStorage.getItem("carlog.theme");if(t)document.documentElement.dataset.theme=t}catch{}</script>
@@ -56,6 +56,7 @@ input,select{width:100%;min-width:0;background:var(--card);color:var(--ink);bord
 .seg button{padding:4px 9px;font-size:13px}
 .stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-width:0}
+button.stat{text-align:left;font-weight:400}
 .stat b{display:block;font:700 28px/1.1 var(--display);overflow-wrap:anywhere}
 .stat span{font-size:13px;color:var(--muted)}
 .legend{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
@@ -198,7 +199,7 @@ function tanks(fills,price){
 }
 function stats(t){
   const km=sum(t,x=>x.distance),cost=sum(t,x=>x.cost),wl=t.filter(x=>x.litres),l=sum(wl,x=>x.litres);
-  return {n:t.length,km,cost,kmrm:cost?km/cost:null,per100:km?cost/km*100:null,kml:l?sum(wl,x=>x.distance)/l:null};
+  return {n:t.length,km,cost,kmrm:cost?km/cost:null,per100:km?cost/km*100:null,kml:l?sum(wl,x=>x.distance)/l:null,l100:l?l/sum(wl,x=>x.distance)*100:null};
 }
 
 /* ---------- road tax ---------- */
@@ -240,7 +241,7 @@ function renderTax(){
 
 /* ---------- state ---------- */
 let data={fills:[],expenses:[],settings:[]},sample=null,store=null,loaded=false;
-let tab="overview",kind="fill",editing=null,period="all",metric="kmrm",confirmDel=null;
+let tab="overview",kind="fill",editing=null,period="all",metric="kmrm",confirmDel=null,per100l=localStorage.getItem("carlog.unit")!=="kml";
 const view=()=>sample||data;
 const inPeriod=x=>period==="all"||x.date.startsWith(period);
 
@@ -426,6 +427,12 @@ const stat=(label,value)=>`<div class="stat"><b>${value}</b><span>${label}</span
 const panel=(title,body)=>`<div class="panel"><h2>${title}</h2>${body}</div>`;
 const stack=a=>`<div style="display:flex;flex-direction:column;gap:14px">${a.join("")}</div>`;
 
+/* one card, two fuel units; the choice is remembered on this device */
+document.addEventListener("click",e=>{
+  if(!e.target.closest("#unitCard"))return;
+  per100l=!per100l;localStorage.setItem("carlog.unit",per100l?"l100":"kml");renderFuel();$("unitCard").focus();
+});
+
 /* ---------- pages ---------- */
 function costRows(){
   const d=view();
@@ -445,7 +452,7 @@ function renderOverview(){
 }
 function renderFuel(){
   const d=view(),all=tanks(d.fills,fuelPrice()),t=all.filter(inPeriod),s=stats(t);
-  const metrics={kmrm:["km per RM","Higher is better"],per100:["RM per 100 km","Lower is better"],kml:["km per litre","Higher is better"]};
+  const metrics={kmrm:["km per RM","Higher is better"],per100:["RM per 100 km","Lower is better"],kml:["km per litre","Higher is better"],l100:["L per 100 km","Lower is better"]};
   const v=(x,dec=2)=>x==null?"–":num(x,dec);
   const last=[...d.fills].sort(byDate).at(-1);
   const pending=last?`<p class="muted">Current tank: ${rm(last.amount)} at ${esc(last.station)} on ${dayName(last.date)}. Its efficiency shows after your next pump.</p>`:"";
@@ -461,14 +468,14 @@ function renderFuel(){
     if(Math.min(a.n,b.n)<3)verdict+=" Only a few tanks so far, so treat this as early.";
   }
   const cmp=`<p><strong>${verdict}</strong></p><div class="scroll"><table><tr><th></th>${by.map(k=>`<th><i class="key ${k.name==="Shell"?"dot":"dia"}" style="background:${k.color}"></i>${k.name}</th>`).join("")}</tr>${
-    [["Tanks",k=>k.n],["Distance (km)",k=>num(k.km)],["Paid",k=>rm(k.cost)],["km per RM",k=>v(k.kmrm)],["RM per 100 km",k=>v(k.per100)],["km per litre",k=>v(k.kml)]]
+    [["Tanks",k=>k.n],["Distance (km)",k=>num(k.km)],["Paid",k=>rm(k.cost)],["km per RM",k=>v(k.kmrm)],["RM per 100 km",k=>v(k.per100)],["km per litre",k=>v(k.kml)],["L per 100 km",k=>v(k.l100)]]
     .map(([l,f])=>`<tr><td>${l}</td>${by.map(k=>`<td>${f(k)}</td>`).join("")}</tr>`).join("")}</table></div>`;
   const seg=`<div class="seg" role="group" aria-label="Efficiency measure" style="align-self:flex-start;flex-wrap:wrap">${Object.entries(metrics).map(([k,[n]])=>`<button type="button" data-metric="${k}" aria-pressed="${metric===k}">${n}</button>`).join("")}</div>`;
   const trend=seg+`<p class="muted">${metrics[metric][1]}. One point per tank, marked by the station that filled it.</p>`+stationLegend+trendChart(t,metric,metrics[metric][0]);
-  const table=`<div class="scroll"><table><tr><th>Ended</th><th>Station</th><th>km</th><th>Paid</th><th>km/RM</th><th>RM/100km</th><th>km/L</th></tr>${[...t].reverse().map(x=>{const q=stats([x]);return `<tr><td>${dayName(x.date)}</td><td>${esc(x.station)}</td><td>${num(x.distance)}</td><td>${num(x.cost,2)}</td><td>${v(q.kmrm)}</td><td>${v(q.per100)}</td><td>${v(q.kml)}</td></tr>`}).join("")}</table></div>`;
+  const table=`<div class="scroll"><table><tr><th>Ended</th><th>Station</th><th>km</th><th>Paid</th><th>km/RM</th><th>RM/100km</th><th>km/L</th><th>L/100km</th></tr>${[...t].reverse().map(x=>{const q=stats([x]);return `<tr><td>${dayName(x.date)}</td><td>${esc(x.station)}</td><td>${num(x.distance)}</td><td>${num(x.cost,2)}</td><td>${v(q.kmrm)}</td><td>${v(q.per100)}</td><td>${v(q.kml)}</td><td>${v(q.l100)}</td></tr>`}).join("")}</table></div>`;
   const monthly=(f,fmt)=>monthChart(all.map(x=>({date:x.date,key:x.station,value:f(x)})),STATIONS,fmt);
   $("fuel").innerHTML=stack([
-    `<div class="stats">${stat("km per RM",v(s.kmrm))}${stat("RM per 100 km",v(s.per100))}${stat("km driven",num(s.km))}${stat("km per litre",v(s.kml))}</div>`,
+    `<div class="stats">${stat("km per RM",v(s.kmrm))}${stat("RM per 100 km",v(s.per100))}${stat("km driven",num(s.km))}<button type="button" class="stat" id="unitCard"><b>${v(per100l?s.l100:s.kml)}</b><span>${per100l?"L per 100 km":"km per litre"} · tap to change</span></button></div>`,
     pending?`<div>${pending}</div>`:"",
     ...(t.length?[panel("Efficiency over time",trend),panel("Shell vs Caltex",cmp),panel("Distance for each RM paid",stationLegend+scatterChart(t))]
       :[panel("No tanks in this month",`<p class="muted">Pick another period.</p>`)]),
